@@ -1,0 +1,6 @@
+/bin/
+/config.yaml
+/mining-agent
+/mining-agent.exe
+.mining-agent-id
+mining-agent.log*

@@ -1,0 +1,20 @@
+# Use a public mainnet Bitcoin receiving address.
+payout_address: ""
+# Empty generates a hostname-based suffix unique to this installation.
+worker_name: ""
+pool:
+  url: stratum+tcp://solo.ckpool.org:3333
+  # Zero uses the URL's port, or 3333 if the URL has no port.
+  port: 0
+mining_executable: "" # Check local bin/ first, then look for cpuminer-opt or cpuminer on PATH.
+cpu_threads: 1
+mining_args: []
+temperature_limit_c: 75 # Hard shutdown ceiling. Set a lower limit if desired.
+api:
+  bind: "127.0.0.1"
+  port: 4028
+discovery:
+  enabled: true # Advertises only when API access is enabled on the LAN.
+# Optional override for the built-in macOS or Linux CPU sensor. Required on Windows.
+# The first entry must be a trusted absolute executable path.
+sensor_command: []
