@@ -166,11 +166,22 @@ try {
 
     Write-Host 'Windows requires a trusted CPU temperature helper in config.yaml (sensor_command).'
     Write-Host 'The agent and miner shut down when a CPU reading reaches the configured limit (at most 75 C).'
-    Write-Host 'Validate configuration and CPU temperature with .\bin\mining-agent.exe --check'
-    Write-Host 'Start with .\bin\mining-agent.exe --config config.yaml'
+    if (-not (Test-Path -LiteralPath '.\mine.ps1' -PathType Leaf)) {
+        throw 'Missing mine.ps1. Restore the launcher from the repository.'
+    }
+    Write-Host @'
+Quick start
+    .\mine.ps1 check
+    .\mine.ps1 start
+    .\mine.ps1 start --threads 4
+    .\mine.ps1 start --threads 4 --lan
+    .\mine.ps1 status
+    .\mine.ps1 stop
+    .\mine.ps1 help
+'@
     if (-not $NoStart) {
         Write-Host 'Checking configuration and CPU temperature before mining...'
-        & $agent --config config.yaml
+        & .\mine.ps1 start
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 } finally {

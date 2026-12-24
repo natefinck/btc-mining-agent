@@ -4,3 +4,7 @@
 /mining-agent.exe
 .mining-agent-id
 mining-agent.log*
+.mining-agent.lock
+.mining-agent-session*
+.mining-agent-thermal
+.mining-agent-config-*

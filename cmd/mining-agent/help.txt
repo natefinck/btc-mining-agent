@@ -1,0 +1,42 @@
+Usage: ./mine <command> [options]
+
+  start           Start mining in the foreground
+  stop            Stop the running agent and its miner
+  restart         Stop and start with the saved settings
+  status          Show live mining and hardware statistics
+  check           Validate configuration, miner, CPU sensor and API port
+  config          Show effective YAML settings
+  devices         Find other mining agents on the LAN
+  reset-thermal   Clear a thermal shutdown after checking the CPU is cool
+  version         Print the agent version
+  help            Show this help
+
+Start and restart options:
+  --threads N          Mining threads, up to the logical CPU count
+  --temp-limit C       Shutdown temperature, 20 to 75 °C
+  --pool URL           stratum+tcp://host[:port]
+  --address ADDRESS    Public mainnet Bitcoin receiving address
+  --worker NAME        Worker name
+  --port N             API port
+  --bind IP            Specific API bind address
+  --lan                Listen on all IPv4 interfaces
+  --local              Listen on 127.0.0.1 only
+  --no-discovery       Disable mDNS advertising
+  --verbose            Show raw miner output
+  --headless           Emit JSON logs instead of the dashboard
+  --background         Detach and log to mining-agent.log
+  --save               Write only the supplied YAML overrides
+
+Use --config PATH to select a YAML file. Check and config also accept
+the YAML overrides for previewing a session without saving.
+
+Examples:
+  ./mine check
+  ./mine start --threads 4
+  ./mine start --threads 4 --lan
+  ./mine start --background --local
+  ./mine status
+  ./mine stop
+  ./mine help
+
+On Windows use .\mine.ps1 in place of ./mine.

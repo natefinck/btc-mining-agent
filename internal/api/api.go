@@ -12,17 +12,19 @@ import (
 )
 
 type Device struct {
-	Hostname    string
-	ID          string
-	Version     string
-	Host        hardware.Host
-	Threads     int
-	PoolHost    string
-	PoolPort    int
-	PoolURL     string
-	Worker      string
-	StratumUser string
-	Started     time.Time
+	Hostname         string
+	ID               string
+	Version          string
+	Host             hardware.Host
+	Threads          int
+	TemperatureLimit float64
+	ConfigPath       string
+	PoolHost         string
+	PoolPort         int
+	PoolURL          string
+	Worker           string
+	StratumUser      string
+	Started          time.Time
 }
 
 type Live struct {

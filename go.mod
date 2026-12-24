@@ -3,6 +3,7 @@ module mining-agent
 go 1.24.0
 
 require (
+	github.com/btcsuite/btcd/btcutil v1.1.6
 	github.com/ebitengine/purego v0.9.1
 	github.com/grandcat/zeroconf v1.0.0
 	golang.org/x/sys v0.39.0

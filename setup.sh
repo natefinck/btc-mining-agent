@@ -244,17 +244,26 @@ fi
 
 cleanup
 work=
+chmod +x ./mine || fail 'Could not prepare the ./mine launcher.'
 if [ "$os" = Darwin ]; then
     echo 'macOS CPU temperature monitoring is built in and uses AppleSMC automatically.'
     if [ "$start" = no ]; then
         echo 'Checking the CPU sensor without starting mining...'
-        "$agent" --check --config config.yaml || echo 'Installation prepared. Resolve the preflight error above before mining.' >&2
+        ./mine check || echo 'Installation prepared. Resolve the preflight error above before mining.' >&2
     fi
 fi
 echo 'The agent and miner shut down when a CPU reading reaches the configured limit (at most 75°C).'
-echo 'Validate configuration and CPU temperature with ./bin/mining-agent --check'
-echo 'Start with ./bin/mining-agent --config config.yaml'
+cat <<'QUICK'
+Quick start
+    ./mine check
+    ./mine start
+    ./mine start --threads 4
+    ./mine start --threads 4 --lan
+    ./mine status
+    ./mine stop
+    ./mine help
+QUICK
 if [ "$start" = yes ]; then
     echo 'Checking configuration and CPU temperature before mining...'
-    exec "$agent" --config config.yaml
+    exec ./mine start
 fi

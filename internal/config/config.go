@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -46,32 +47,41 @@ type Config struct {
 }
 
 var (
-	address       = regexp.MustCompile(`^(?:[13][1-9A-HJ-NP-Za-km-z]{25,34}|bc1[ac-hj-np-z02-9]{11,71})$`)
 	worker        = regexp.MustCompile(`^[A-Za-z0-9_-]{1,48}$`)
 	workerInvalid = regexp.MustCompile(`[^a-z0-9_-]+`)
 	deviceID      = regexp.MustCompile(`^[a-f0-9]{32}$`)
 )
 
 func Load(path string) (Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, err
+	}
+	return decode(path, data)
+}
+
+func decodeYAML(data []byte, c *Config) error {
+	d := yaml.NewDecoder(bytes.NewReader(data))
+	d.KnownFields(true)
+	if err := d.Decode(c); err != nil {
+		return err
+	}
+	var extra any
+	if err := d.Decode(&extra); !errors.Is(err, io.EOF) {
+		return errors.New("configuration must contain a single YAML document")
+	}
+	return nil
+}
+
+func decode(path string, data []byte) (Config, error) {
 	var c Config
 	c.Pool.URL, c.API.Bind, c.API.Port = DefaultPool, "127.0.0.1", 4028
 	c.Threads, c.TemperatureLimit, c.Discovery.Enabled = 1, thermal.HardLimitC, true
 
-	f, err := os.Open(path)
-	if err != nil {
+	if err := decodeYAML(data, &c); err != nil {
 		return c, err
 	}
-	defer f.Close()
-	d := yaml.NewDecoder(f)
-	d.KnownFields(true)
-	if err := d.Decode(&c); err != nil {
-		return c, err
-	}
-	var extra any
-	if err := d.Decode(&extra); !errors.Is(err, io.EOF) {
-		return c, errors.New("configuration must contain a single YAML document")
-	}
-	if !address.MatchString(c.PayoutAddress) {
+	if !validAddress(c.PayoutAddress) {
 		return c, errors.New("payout_address must be a public mainnet Bitcoin receiving address")
 	}
 	if c.WorkerName != "" && !worker.MatchString(c.WorkerName) {
@@ -97,17 +107,18 @@ func Load(path string) (Config, error) {
 		return c, errors.New("sensor_command must start with an absolute executable path")
 	}
 	if c.Executable != "" && !filepath.IsAbs(c.Executable) && filepath.Base(c.Executable) != c.Executable {
-		c.Executable, err = filepath.Abs(filepath.Join(filepath.Dir(path), c.Executable))
+		absolute, err := filepath.Abs(filepath.Join(filepath.Dir(path), c.Executable))
 		if err != nil {
 			return c, err
 		}
+		c.Executable = absolute
 	}
 	return c, nil
 }
 
 func (c Config) PoolEndpoint() (endpoint string, host string, port int, err error) {
 	u, parseErr := url.Parse(c.Pool.URL)
-	if parseErr != nil || u.Scheme != "stratum+tcp" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if parseErr != nil || u.Scheme != "stratum+tcp" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.HasSuffix(u.Host, ":") || !validHost(u.Hostname()) {
 		return "", "", 0, errors.New("pool.url must be stratum+tcp://host[:port]")
 	}
 	port = 3333
@@ -125,6 +136,26 @@ func (c Config) PoolEndpoint() (endpoint string, host string, port int, err erro
 	}
 	host = u.Hostname()
 	return "stratum+tcp://" + net.JoinHostPort(host, strconv.Itoa(port)), host, port, nil
+}
+
+func validHost(host string) bool {
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	if len(host) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(host, "."), ".") {
+		if len(label) < 1 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, ch := range label {
+			if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (c Config) Worker(hostname, id string) string {

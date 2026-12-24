@@ -37,6 +37,8 @@ type Supervisor struct {
 	Threads int
 	Log     *slog.Logger
 	OnLine  func(string)
+	// OnStart acknowledges the first child launch to the CLI.
+	OnStart func(error)
 
 	mu        sync.Mutex
 	state     State
@@ -106,6 +108,10 @@ func (s *Supervisor) Run(ctx context.Context) {
 		}
 		started := time.Now()
 		err := s.runChild(ctx)
+		if s.OnStart != nil {
+			s.OnStart(err)
+			return
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -168,6 +174,10 @@ func (s *Supervisor) runChild(ctx context.Context) error {
 	s.state, s.start, s.lastError = Running, time.Now(), ""
 	s.mu.Unlock()
 	s.Log.Info("miner started", "pid", cmd.Process.Pid)
+	if s.OnStart != nil {
+		s.OnStart(nil)
+		s.OnStart = nil
+	}
 	wait := make(chan error, 1)
 	go func() {
 		err := cmd.Wait()

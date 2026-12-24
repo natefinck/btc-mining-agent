@@ -28,9 +28,7 @@ func Run(ctx context.Context, out *os.File, device api.Device, listen, executabl
 		}
 		return "\x1b[" + code + "m" + text + "\x1b[0m"
 	}
-	banner := fmt.Sprintf("%s\nHost     %s · %s/%s\nCPU      %s · %d logical threads\nMiner    %s · SHA-256d · %d thread(s)\nPool     %s · worker %s\nAPI      http://%s · discovery %s\n",
-		style("38;5;208", "mining-agent "+safe(device.Version)), safe(device.Hostname), device.Host.OS, device.Host.Architecture,
-		availableText(device.Host.CPUModel), device.Host.Threads, safe(executable), device.Threads, device.PoolURL, device.Worker, listen, get(time.Now()).Discovery)
+	banner := Summary(device, listen, executable, get(time.Now()))
 	fmt.Fprint(out, banner)
 	if !interactive || verbose {
 		fmt.Fprintln(out, status(get(time.Now()), device.Started, style))
@@ -65,6 +63,18 @@ func Run(ctx context.Context, out *os.File, device api.Device, listen, executabl
 }
 
 func IsTerminal(out *os.File) bool { return term.IsTerminal(int(out.Fd())) }
+
+func Summary(device api.Device, listen, executable string, live api.Live) string {
+	return fmt.Sprintf("mining-agent %s · %s · %s/%s\nConfig   %s\nCPU      %s · %d logical threads\nMiner    %s · SHA-256d · %d thread(s)\nThermal  %s · %s · shutdown at %g °C\nPool     %s · worker %s\nAPI      http://%s · discovery %s\n",
+		safe(device.Version), safe(device.Hostname), device.Host.OS, device.Host.Architecture,
+		safe(device.ConfigPath), availableText(device.Host.CPUModel), device.Host.Threads, safe(executable), device.Threads,
+		metric(live.Hardware.Temperature, " °C", 1), safe(live.Hardware.TemperatureSource), device.TemperatureLimit,
+		safe(device.PoolURL), safe(device.Worker), safe(listen), safe(live.Discovery))
+}
+
+func Status(live api.Live, start time.Time) string {
+	return status(live, start, func(_ string, text string) string { return text })
+}
 
 func status(s api.Live, start time.Time, style func(string, string) string) string {
 	statusColor := "33"
@@ -110,6 +120,10 @@ func status(s api.Live, start time.Time, style func(string, string) string) stri
 func rate(value *float64) string {
 	if value == nil {
 		return "N/A"
+	}
+	if *value >= 1000 {
+		th := *value / 1000
+		return metric(&th, " TH/s", 3)
 	}
 	if *value >= 1 {
 		return metric(value, " GH/s", 3)

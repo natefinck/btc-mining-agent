@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+CDPATH='' cd -- "$(dirname -- "$0")"
+if [ "$#" -eq 0 ]; then set -- help; fi
+if [ ! -x ./bin/mining-agent ]; then
+    if [ "$#" -eq 1 ] && [ "$1" = help ]; then
+        exec cat ./cmd/mining-agent/help.txt
+    fi
+    echo 'Run ./setup.sh --no-start to build the mining agent first.' >&2
+    exit 1
+fi
+exec ./bin/mining-agent "$@"

@@ -4,23 +4,87 @@ A lightweight Go agent that supervises cpuminer-opt and exposes a read-only AxeO
 
 ## Start the app
 
-After setup, open a terminal in the repository folder and run the command for your platform.
+After [setup](#installation), use the launcher in the repository root. Both launchers work from any directory if you give the path to the launcher. Relative `--config` paths resolve from the repository root. Run `./mine` or `.\mine.ps1` without arguments for help.
 
-**macOS or Linux**
+**macOS** — Use Terminal as your regular user. Setup detects Apple Silicon or Intel and enables CPU monitoring automatically.
 
 ```sh
-./bin/mining-agent --config config.yaml
+./setup.sh --no-start
+./mine check
+./mine start
 ```
 
-**Windows PowerShell**
+**Linux** — Install a compatible miner first or pass its path to setup. Use `sensor_command` if the built-in Linux monitor cannot read CPU temperature.
+
+```sh
+./setup.sh --miner /absolute/path/to/cpuminer --no-start
+./mine check
+./mine start --threads 2 --local
+```
+
+**Windows PowerShell** — After setup, set `sensor_command` in `config.yaml` to a trusted CPU temperature helper before starting.
 
 ```powershell
-.\bin\mining-agent.exe --config config.yaml
+.\setup.ps1 -NoStart
+.\mine.ps1 check
+.\mine.ps1 start --background
+.\mine.ps1 status
+.\mine.ps1 stop
 ```
 
-The app runs in the terminal and starts mining after it validates the configuration, miner, and CPU temperature. Add `--check` to the same command to validate without mining. Press **Ctrl+C** to stop the app and miner.
+Setup prompts for your public Bitcoin receiving address when creating `config.yaml`. Without `--no-start` or `-NoStart`, setup also tries to start mining. The agent validates the configuration, miner, CPU temperature and API port first.
 
-For a first-time install, follow the [setup instructions](#installation) below. On a Mac, running `./setup.sh` prompts for your public Bitcoin address and launches the app after setup. If you used `--no-start`, launch it with the command above.
+## Commands
+
+Foreground mode shows a live dashboard with temperature, utilization, pool connection, shares, uptime and hashrate in MH/s, GH/s or TH/s. Press **Ctrl+C** to stop. For a detached session, use `--background`. It prints the startup summary after the miner launches and writes rotating logs to `mining-agent.log` beside the configuration.
+
+```sh
+./mine check
+./mine start --threads 4 --background
+./mine status
+./mine config
+./mine restart --background --local
+./mine stop
+./mine devices
+./mine version
+./mine help
+```
+
+Use `.\mine.ps1` in place of `./mine` on Windows. `restart` uses the saved YAML and defaults to foreground mode. Pass `--background` again to detach. `status` shows the current session even when the API port or bind address was overridden. `config` shows the running settings or, when stopped, the saved settings with defaults. `devices` searches for other agents advertising on the LAN for three seconds.
+
+One agent can run per installation. The agent holds an OS file lock and authenticates local commands on a separate loopback connection. `stop` asks that agent to shut down its miner and waits for cleanup. The public telemetry API stays read-only.
+
+### Session overrides
+
+`start` and `restart` accept the following options. `check` and `config` accept the YAML overrides for previewing settings without mining or saving.
+
+| Option | Effect |
+| --- | --- |
+| `--threads N` | Use 1 to the number of logical CPUs. |
+| `--temp-limit C` | Set a shutdown limit from 20 to 75 °C. |
+| `--pool URL` | Use `stratum+tcp://host[:port]` and replace any saved pool port override. |
+| `--address ADDRESS` | Use a public Bitcoin mainnet address with a valid checksum. |
+| `--worker NAME` | Set a worker name of 1–48 letters, digits, underscores or hyphens. |
+| `--port N` | Set the API port from 1 to 65535. |
+| `--bind IP`, `--lan`, `--local` | Choose one. Bind to a specific IP, all IPv4 interfaces, or localhost respectively. |
+| `--no-discovery` | Disable mDNS advertising. |
+| `--config PATH` | Select a YAML file instead of `config.yaml`. |
+| `--verbose`, `--headless`, `--background` | Show raw miner output, emit JSON logs, or detach with persistent logs. |
+| `--save` | Write supplied YAML overrides to the selected file, preserving comments where possible. |
+
+Overrides last for one session unless you pass `--save`. Runtime flags such as `--background` are never saved. For example, `./mine config --threads 2 --local` previews those settings and `./mine start --threads 2 --local --save` saves them and starts mining. The default API listens on `127.0.0.1:4028`. Choose `--lan` only on a trusted network.
+
+### Thermal shutdown
+
+At the configured limit, the agent force-stops the miner, records the shutdown in `.mining-agent-thermal` and exits. The latch applies to the installation even if you choose another configuration. Cooling alone cannot restart mining. After cooling, explicitly clear the latch and then start a new session.
+
+```sh
+./mine reset-thermal
+./mine check
+./mine start
+```
+
+Reset requires a valid reading below both the recorded and current limits. It never starts mining. On Windows use `.\mine.ps1 reset-thermal`.
 
 ## Installation
 
@@ -52,7 +116,7 @@ On macOS, setup uses the built-in AppleSMC reader on Apple Silicon and Intel Mac
 ./setup.sh --no-start
 ```
 
-This prepares the installation without mining. On macOS, setup also runs the preflight and prints the CPU sensor key and temperature. If validation fails, setup keeps the installation and prints the error. Run `./bin/mining-agent --check` again before using the [start command](#start-the-app).
+This prepares the installation without mining. On macOS, setup also runs the preflight and prints the CPU sensor key and temperature. If validation fails, setup keeps the installation and prints the error. Run `./mine check` again before using the [start command](#start-the-app).
 
 For a manual installation, point setup at a trusted binary with `./setup.sh --miner /absolute/path/to/cpuminer --no-start`. To build from a reviewed local checkout, use the pinned release and install the development packages first. On Linux, the build needs a C and C++ compiler, Make, Autoconf, Automake, and the libcurl, zlib, Jansson and GMP headers and libraries.
 
@@ -86,11 +150,11 @@ Copy [config.example.yaml](config.example.yaml) to `config.yaml` and set the pay
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/mining-agent ./cmd/mining-agent
-./bin/mining-agent --check
-./bin/mining-agent --config config.yaml
+./mine check
+./mine start
 ```
 
-Set `GOOS` and `GOARCH` to cross-compile. Use an `.exe` output name for Windows. On PowerShell, set `$env:CGO_ENABLED = '0'` before building. The target computer can run the resulting executable without a Go installation.
+Set `GOOS` and `GOARCH` to cross-compile. Use an `.exe` output name for Windows. On PowerShell, set `$env:CGO_ENABLED = '0'` before building. The target computer can run the resulting executable without a Go installation. Existing direct invocations such as `./bin/mining-agent --config config.yaml --headless` and `./bin/mining-agent --check` still work.
 
 ## Configuration
 
@@ -117,9 +181,9 @@ sensor_command: []
 
 - A blank `worker_name` generates a pool-safe suffix from the hostname and a persistent random ID. The pool username is `<payout_address>.<worker_name>` and the password is `x`. The ID is in `.mining-agent-id` beside your configuration. Preserve it when moving the same installation and generate a separate one for each miner. The configured default is `solo.ckpool.org:3333`. Solo CKPool also documents a geographically routed endpoint, `stratum.ckpool.org:3333`. [Solo CKPool configuration](https://solo.ckpool.org/)
 - A nonzero `pool.port` overrides the URL's port. Pool URLs use `stratum+tcp://host[:port]`. Use bracket notation for IPv6 pool addresses.
-- A blank `mining_executable` checks the local miner under `bin/` next to the configuration, then searches PATH. A bare executable name is looked up on PATH. Relative paths containing directories are relative to the YAML file. Use an absolute path when running as a service.
+- A blank `mining_executable` checks `bin/` beside the configuration, then the installation’s `bin/` and PATH. A bare executable name is looked up on PATH. Relative paths containing directories are relative to the YAML file. Use an absolute path when running as a service.
 - Pass each additional argument as a YAML list entry. Supported tuning options are `--cpu-affinity`, `--cpu-priority`, `--retry-pause`, `--retries`, `--timeout`, `--scantime`, `--no-redirect`, `--no-extranonce`, `--debug`, and `--protocol-dump`. Prefer `--option=value` for options with values. The agent owns the algorithm, connection, process lifecycle, and output format. [cpuminer-opt CLI options](https://github.com/JayDDee/cpuminer-opt/wiki/CLI-and-config-options)
-- Startup validates the configuration, SHA-256d support, and a fresh CPU temperature reading before starting the miner. `--check` runs those checks without mining. During operation, the agent polls every two seconds. When a reading reaches 75 °C, the agent force-stops the miner and exits. Starting again requires a manual launch. Set `temperature_limit_c` between 20 and 75 for a lower shutdown limit. Legacy settings of `0` or above 75 use the 75 °C ceiling.
+- The agent polls the CPU temperature every two seconds. A reading at or above the cutoff triggers a [latched shutdown](#thermal-shutdown). Set `temperature_limit_c` between 20 and 75 for a lower shutdown limit. Legacy settings of `0` or above 75 use the 75 °C ceiling.
 - macOS reads the AppleSMC CPU-die maximum (`TCMz`) on Apple Silicon. On Intel, it uses the hottest supported die, package or CPU core reading. The reader is built into the agent, automatically selects the CPU architecture, and polls the controller directly. It discards failed reads and values outside 15–125 °C. AppleSMC's key protocol is private and availability can vary by model or macOS version. [Apple IOKit interface](https://developer.apple.com/documentation/iokit/1514515-ioserviceopen) · [Apple Silicon die-sensor measurements](https://github.com/vladkens/macmon/issues/12) · [OSHI SMC implementation](https://www.oshi.ooo/xref/oshi/util/platform/mac/SmcUtil.html) · [Intel SMC key reference](https://github.com/acidanthera/VirtualSMC/blob/master/Docs/SMCSensorKeys.txt)
 - Windows requires a temperature helper. Use `sensor_command` on any platform to supply a CPU die or package reading from a trusted absolute executable path. The agent invokes it directly on each poll. Return one JSON object with `cpuTemperatureC`, and optionally `cpuTemperatureSampledAt` as an RFC 3339 timestamp, `cpuPackagePowerW`, or `devicePowerW`. The helper must obtain a fresh reading each time it runs. The agent discards supplied temperature timestamps more than three seconds old or in the future. If the native sensor and helper both return a valid reading, the hotter one governs shutdown.
 - A missing temperature pauses mining until a valid reading returns. If a hardware poll itself exceeds its three-second deadline, the agent exits. The agent also samples host-wide CPU utilization, and Linux can report package power from readable RAPL counters.
@@ -128,7 +192,7 @@ sensor_command: []
 
 For requests from the miner itself, use `http://127.0.0.1:4028` with the default configuration. For requests from another device, `MINER_LAN_IP` means the miner computer's IP address on your local network.
 
-1. On the miner Mac, run `ipconfig getifaddr en0`. If it returns nothing, look up the IP address for the active Wi-Fi or Ethernet connection in System Settings under Network.
+1. On the miner Mac, run `ipconfig getifaddr en0`. If it returns nothing, look up the IP address for the active Wi-Fi or Ethernet connection in System Settings under Network. On Linux use `ip -4 addr` and on Windows use `ipconfig`.
 2. In the miner's `config.yaml`, set `api.bind` to that address on your trusted LAN. For example, if the miner's address is `192.168.1.50`, use:
 
    ```yaml
@@ -141,7 +205,7 @@ For requests from the miner itself, use `http://127.0.0.1:4028` with the default
 4. Add an AxeOS/Bitaxe-compatible device using **the miner's address and API port**. If the dashboard supports generic read-only devices, use that mode. Dashboards that require the entire firmware schema, historical endpoints, or a specific ASIC model may require an adapter. Browser-only dashboards may need a same-origin server-side integration.
 5. Discovery-capable dashboards can browse `_bitcoin-miner._tcp.local.` and read the SRV target and port. The TXT keys are `deviceId`, `hostname`, `apiPort`, and `version`. Try `dns-sd -B _bitcoin-miner._tcp local` on macOS or `avahi-browse -rt _bitcoin-miner._tcp` on Linux. Discovery requires LAN binding, enabled discovery, and multicast on the local network. Manual IP entry also works.
 
-To listen on every IPv4 interface, use `0.0.0.0`. For every IPv6 interface, use `::`.
+For a single session, use `./mine start --lan` to listen on every IPv4 interface or `./mine start --bind ::` for IPv6. Use `./mine devices` from another computer to find advertised agents.
 
 ### GET /api/system/info
 
@@ -173,7 +237,7 @@ Returns HTTP 200 while the agent is serving, including during a pool outage or t
 - **Terminal.** Ctrl+C stops the miner and agent. `--verbose` shows raw child output with periodic status. `--headless` emits JSON events to stderr and is suitable for a service supervisor. All modes write rotating JSON logs next to the configuration. Each file rotates at 2 MiB and up to three prior files are retained. Headless verbose mode can produce substantially more output.
 - **Miner fails to launch.** Run the exact executable with `--version`. Check the architecture and supported CPU instruction set, file permissions, and any required DLLs. The agent retries after an unexpected exit with delays between one second and one minute.
 - **Process running, pool still connecting.** Check DNS, outbound TCP port 3333, and the public payout address. The process can run while connecting. Even after the pool is connected it may take considerable time for a CPU miner to produce an accepted share.
-- **Temperature or power is N/A.** If you see `AppleSMC access denied (0xe00002e2)`, open macOS Terminal, change to the repository directory and run `./bin/mining-agent --check` as your regular user. A restricted runner can block AppleSMC access. If the Mac lacks a supported CPU sensor, configure a trusted `sensor_command` that reads the CPU package or die. During a sensor dropout, the API reports the pause as long as the agent is running.
+- **Temperature or power is N/A.** If you see `AppleSMC access denied (0xe00002e2)`, open macOS Terminal, change to the repository directory and run `./mine check` as your regular user. A restricted runner can block AppleSMC access. If the Mac lacks a supported CPU sensor, configure a trusted `sensor_command` that reads the CPU package or die. During a sensor dropout, the API reports the pause as long as the agent is running.
 - **LAN API unreachable.** Verify the bind address and firewall on the miner, then check the correct port from another device. Guest network client isolation can block both HTTP and multicast discovery. Use the LAN IP manually if only multicast is blocked.
 - **Shutdown.** Unix sends a signal to the child process group. Windows tracks the child in a Job Object and uses a console break where available. A timed force-stop covers unresponsive children during normal shutdown. Thermal cutoff force-stops the child immediately and exits with an error.
 
@@ -181,6 +245,6 @@ The read-only API uses plain HTTP and exposes the pool username, which contains 
 
 ## Tests and licenses
 
-Run `go test ./...` from the repo root. The tests cover decimal hashrate conversion, cpuminer-opt output, read-only API responses, thermal shutdown, and supervision using a test child process. [Sample miner log](internal/mininglog/testdata/cpuminer-opt.log)
+Run `go test ./...` from the repo root. The tests cover CLI flags, YAML precedence and saving, instance locking, thermal shutdown and reset, hashrate conversion, and read-only API responses. The lifecycle test uses a local test process and requires loopback access. [Sample miner log](internal/mininglog/testdata/cpuminer-opt.log)
 
 The agent is [MIT licensed](LICENSE). cpuminer-opt is distributed separately under GPL-2.0-or-later. If you redistribute cpuminer-opt binaries, preserve upstream copyright and license notices and comply with the GPL's corresponding-source provisions, including for any of your modifications. Check the licenses and distribution requirements of any bundled DLLs or other dependencies. [cpuminer-opt COPYING](https://github.com/JayDDee/cpuminer-opt/blob/master/COPYING)

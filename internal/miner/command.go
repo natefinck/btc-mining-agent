@@ -19,18 +19,24 @@ type Command struct {
 
 var sha256d = regexp.MustCompile(`(?im)^[\t ]*sha256d([\t ]|\r?$)`)
 
-func Resolve(ctx context.Context, configured, configDir string) (string, error) {
+func Resolve(ctx context.Context, configured, configDir string, fallbackDirs ...string) (string, error) {
 	candidates := []string{configured}
 	if configured == "" {
-		local := filepath.Join(configDir, "bin", "cpuminer-opt")
-		if runtime.GOOS == "windows" {
-			local = filepath.Join(local, "cpuminer-opt.exe")
+		candidates = nil
+		for _, dir := range append([]string{configDir}, fallbackDirs...) {
+			local := filepath.Join(dir, "bin", "cpuminer-opt")
+			if runtime.GOOS == "windows" {
+				local = filepath.Join(local, "cpuminer-opt.exe")
+			}
+			local, err := filepath.Abs(local)
+			if err != nil {
+				return "", err
+			}
+			if len(candidates) == 0 || local != candidates[0] {
+				candidates = append(candidates, local)
+			}
 		}
-		local, err := filepath.Abs(local)
-		if err != nil {
-			return "", err
-		}
-		candidates = []string{local, "cpuminer-opt", "cpuminer"}
+		candidates = append(candidates, "cpuminer-opt", "cpuminer")
 	}
 	var failures []string
 	for _, candidate := range candidates {

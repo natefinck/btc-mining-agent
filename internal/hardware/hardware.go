@@ -17,7 +17,7 @@ type Metrics struct {
 	Utilization       *float64
 	Temperature       *float64
 	TemperatureSource string
-	TemperatureError  error
+	TemperatureError  error `json:"-"`
 	PackagePower      *float64
 	DevicePower       *float64
 }
