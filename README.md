@@ -22,6 +22,7 @@ It supervises [JayDDee's cpuminer-opt](https://github.com/JayDDee/cpuminer-opt),
 ## Quick Start
 
 Install [Git](https://git-scm.com/downloads) and [Go 1.24 or newer](https://go.dev/dl/). In your Bitcoin wallet, choose **Receive** and copy a public Bitcoin mainnet address you control. Use an on-chain address, typically starting with `bc1`, `1`, or `3`. **The agent never needs a seed phrase or private key.**
+If you don't have a bitcoin wallet, download [Strike](https://strike.me/) on your phone for quick setup.
 
 Setup builds the agent, checks cpuminer-opt for SHA-256d support, and prompts for your address when creating `config.yaml`. The examples prepare the installation without mining. Run `check` to validate the miner, sensor, and API port before starting.
 
